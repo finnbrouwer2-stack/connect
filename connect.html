@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connect Four</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: #0d0d1a;
+      font-family: 'Segoe UI', sans-serif;
+      color: #eee;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      letter-spacing: 4px;
+      margin-bottom: 0.6rem;
+      color: #f7c948;
+    }
+
+    #status {
+      font-size: 1.2rem;
+      min-height: 1.8rem;
+      margin-bottom: 1rem;
+      color: #a8dadc;
+    }
+
+    #game-wrap {
+      position: relative;
+    }
+
+    /* Drop indicator row */
+    #indicators {
+      display: grid;
+      grid-template-columns: repeat(7, 72px);
+      gap: 6px;
+      margin-bottom: 4px;
+      padding: 0 6px;
+    }
+
+    .indicator {
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .indicator::after {
+      content: '▼';
+      font-size: 0.9rem;
+      color: transparent;
+      transition: color 0.1s;
+    }
+
+    .indicator:hover::after {
+      color: #f7c948;
+    }
+
+    /* Board */
+    #board-outer {
+      background: #1a56db;
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(7, 72px);
+      grid-template-rows: repeat(6, 72px);
+      gap: 6px;
+    }
+
+    .cell {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: #0d0d1a;
+      cursor: pointer;
+      transition: background 0.15s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cell.p1 { background: #e94560; }
+    .cell.p2 { background: #f7c948; }
+
+    .cell.win {
+      animation: wink 0.6s ease infinite alternate;
+    }
+
+    @keyframes wink {
+      from { filter: brightness(1); }
+      to   { filter: brightness(1.6); }
+    }
+
+    /* Scores */
+    #score {
+      display: flex;
+      gap: 2rem;
+      margin-top: 1.4rem;
+    }
+
+    .score-box {
+      text-align: center;
+      background: #16213e;
+      padding: 0.5rem 1.4rem;
+      border-radius: 10px;
+    }
+
+    .score-box .label {
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      color: #888;
+      margin-bottom: 0.15rem;
+    }
+
+    .score-box .value {
+      font-size: 1.8rem;
+      font-weight: bold;
+    }
+
+    #score .p1-score .value { color: #e94560; }
+    #score .draw-score .value { color: #888; }
+    #score .p2-score .value { color: #f7c948; }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      gap: 0.8rem;
+      margin-top: 1.4rem;
+    }
+
+    button {
+      padding: 0.55rem 1.8rem;
+      font-size: 0.95rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    button:hover { transform: scale(1.05); }
+
+    #restart {
+      background: #1a56db;
+      color: #fff;
+    }
+
+    #restart:hover { background: #1446b8; }
+
+    #mode-toggle {
+      background: none;
+      border: 1px solid #444;
+      color: #aaa;
+    }
+
+    #mode-toggle:hover { border-color: #f7c948; color: #f7c948; }
+
+    /* Coin drop animation */
+    @keyframes drop {
+      from { transform: translateY(-420px); }
+      to   { transform: translateY(0); }
+    }
+
+    .dropping {
+      animation: drop 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+    }
+  </style>
+</head>
+<body>
+
+<h1>CONNECT FOUR</h1>
+<div id="status">Red's turn</div>
+
+<div id="game-wrap">
+  <div id="indicators"></div>
+  <div id="board-outer">
+    <div id="board"></div>
+  </div>
+</div>
+
+<div id="score">
+  <div class="score-box p1-score">
+    <div class="label">RED</div>
+    <div class="value" id="p1Score">0</div>
+  </div>
+  <div class="score-box draw-score">
+    <div class="label">DRAWS</div>
+    <div class="value" id="drawScore">0</div>
+  </div>
+  <div class="score-box p2-score">
+    <div class="label">YELLOW</div>
+    <div class="value" id="p2Score">0</div>
+  </div>
+</div>
+
+<div class="btn-row">
+  <button id="restart">New Game</button>
+  <button id="mode-toggle">vs Computer: OFF</button>
+</div>
+
+<script>
+  const ROWS = 6, COLS = 7;
+  let board, current, gameOver, vsComputer, animating;
+  let scores = { 1: 0, 2: 0, D: 0 };
+
+  const boardEl    = document.getElementById('board');
+  const indicsEl   = document.getElementById('indicators');
+  const statusEl   = document.getElementById('status');
+  const p1ScoreEl  = document.getElementById('p1Score');
+  const p2ScoreEl  = document.getElementById('p2Score');
+  const drawScoreEl= document.getElementById('drawScore');
+  const restartBtn = document.getElementById('restart');
+  const modeBtn    = document.getElementById('mode-toggle');
+
+  // Build DOM
+  for (let c = 0; c < COLS; c++) {
+    const ind = document.createElement('div');
+    ind.className = 'indicator';
+    ind.addEventListener('click', () => handleDrop(c));
+    indicsEl.appendChild(ind);
+  }
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.addEventListener('click', () => handleDrop(c));
+      boardEl.appendChild(cell);
+    }
+  }
+
+  function cellEl(r, c) {
+    return boardEl.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+  }
+
+  function init() {
+    board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    current = 1;
+    gameOver = false;
+    animating = false;
+    document.querySelectorAll('.cell').forEach(el => {
+      el.className = 'cell';
+    });
+    setStatus();
+  }
+
+  function setStatus(msg) {
+    if (msg) { statusEl.textContent = msg; return; }
+    statusEl.textContent = current === 1 ? "Red's turn" : "Yellow's turn";
+  }
+
+  function getRow(col) {
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (!board[r][col]) return r;
+    }
+    return -1;
+  }
+
+  function handleDrop(col) {
+    if (gameOver || animating) return;
+    const row = getRow(col);
+    if (row === -1) return;
+
+    animating = true;
+    board[row][col] = current;
+
+    const el = cellEl(row, col);
+    el.classList.add(current === 1 ? 'p1' : 'p2', 'dropping');
+
+    el.addEventListener('animationend', () => {
+      el.classList.remove('dropping');
+      animating = false;
+
+      const win = checkWin(row, col, current);
+      if (win) {
+        win.forEach(([r, c]) => cellEl(r, c).classList.add('win'));
+        setStatus(current === 1 ? 'Red wins!' : 'Yellow wins!');
+        scores[current]++;
+        updateScores();
+        gameOver = true;
+        return;
+      }
+
+      if (board[0].every((_, c) => board[0][c] !== 0) &&
+          board.every(row => row.every(v => v !== 0))) {
+        setStatus("It's a draw!");
+        scores.D++;
+        updateScores();
+        gameOver = true;
+        return;
+      }
+
+      current = current === 1 ? 2 : 1;
+      setStatus();
+
+      if (vsComputer && current === 2) {
+        setTimeout(aiMove, 450);
+      }
+    }, { once: true });
+  }
+
+  function checkWin(row, col, player) {
+    const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+    for (const [dr, dc] of dirs) {
+      const line = [[row, col]];
+      for (const sign of [-1, 1]) {
+        let r = row + sign * dr, c = col + sign * dc;
+        while (r >= 0 && r < ROWS && c >= 0 && c < COLS && board[r][c] === player) {
+          line.push([r, c]);
+          r += sign * dr; c += sign * dc;
+        }
+      }
+      if (line.length >= 4) return line;
+    }
+    return null;
+  }
+
+  function updateScores() {
+    p1ScoreEl.textContent  = scores[1];
+    p2ScoreEl.textContent  = scores[2];
+    drawScoreEl.textContent = scores.D;
+  }
+
+  // --- AI (iterative deepening minimax with alpha-beta) ---
+  function aiMove() {
+    const col = bestMove();
+    handleDrop(col);
+  }
+
+  function bestMove() {
+    // Check immediate win or block
+    for (let p of [2, 1]) {
+      for (let c = 0; c < COLS; c++) {
+        const r = getRow(c);
+        if (r === -1) continue;
+        board[r][c] = p;
+        const w = checkWin(r, c, p);
+        board[r][c] = 0;
+        if (w) return c;
+      }
+    }
+
+    let best = -Infinity, bestCol = 3;
+    const depth = 6;
+    for (let c = 0; c < COLS; c++) {
+      const r = getRow(c);
+      if (r === -1) continue;
+      board[r][c] = 2;
+      const score = minimax(depth - 1, false, -Infinity, Infinity);
+      board[r][c] = 0;
+      if (score > best) { best = score; bestCol = c; }
+    }
+    return bestCol;
+  }
+
+  function minimax(depth, isMax, alpha, beta) {
+    if (depth === 0) return scoreBoard();
+
+    const cols = [3, 2, 4, 1, 5, 0, 6];
+    if (isMax) {
+      let val = -Infinity;
+      for (const c of cols) {
+        const r = getRow(c);
+        if (r === -1) continue;
+        board[r][c] = 2;
+        if (checkWin(r, c, 2)) { board[r][c] = 0; return 100000 + depth; }
+        val = Math.max(val, minimax(depth - 1, false, alpha, beta));
+        board[r][c] = 0;
+        alpha = Math.max(alpha, val);
+        if (alpha >= beta) break;
+      }
+      return val;
+    } else {
+      let val = Infinity;
+      for (const c of cols) {
+        const r = getRow(c);
+        if (r === -1) continue;
+        board[r][c] = 1;
+        if (checkWin(r, c, 1)) { board[r][c] = 0; return -100000 - depth; }
+        val = Math.min(val, minimax(depth - 1, true, alpha, beta));
+        board[r][c] = 0;
+        beta = Math.min(beta, val);
+        if (alpha >= beta) break;
+      }
+      return val;
+    }
+  }
+
+  function scoreBoard() {
+    let score = 0;
+    // Prefer center
+    for (let r = 0; r < ROWS; r++) {
+      if (board[r][3] === 2) score += 3;
+      if (board[r][3] === 1) score -= 3;
+    }
+    // Score windows of 4
+    const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        for (const [dr, dc] of dirs) {
+          const window = [];
+          for (let k = 0; k < 4; k++) {
+            const nr = r + k * dr, nc = c + k * dc;
+            if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) window.push(board[nr][nc]);
+          }
+          if (window.length === 4) score += scoreWindow(window);
+        }
+      }
+    }
+    return score;
+  }
+
+  function scoreWindow(w) {
+    const twos  = w.filter(v => v === 2).length;
+    const ones  = w.filter(v => v === 1).length;
+    const empty = w.filter(v => v === 0).length;
+    if (twos === 4) return 100;
+    if (twos === 3 && empty === 1) return 5;
+    if (twos === 2 && empty === 2) return 2;
+    if (ones === 3 && empty === 1) return -4;
+    return 0;
+  }
+
+  restartBtn.addEventListener('click', init);
+
+  modeBtn.addEventListener('click', () => {
+    vsComputer = !vsComputer;
+    modeBtn.textContent = `vs Computer: ${vsComputer ? 'ON' : 'OFF'}`;
+    init();
+  });
+
+  vsComputer = false;
+  init();
+</script>
+</body>
+</html>
